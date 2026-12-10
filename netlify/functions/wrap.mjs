@@ -115,7 +115,7 @@ export default async (req) => {
   const perDay = Math.min(+stats.perDay || 0, messages);
 
   const statsText = JSON.stringify(stats);
-  const hash = sha(statsText);
+  const hash = sha("recap-v2:" + statsText); // bump the tag when the prompt changes
 
   let db = null;
   try { db = getDatabase(); } catch (e) { console.error("db unavailable", e.message); }
