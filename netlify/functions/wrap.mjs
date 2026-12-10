@@ -56,16 +56,43 @@ function clean(ai, stats) {
   };
 }
 
+const RECAP_TOOL = {
+  name: "write_recap",
+  description: "Return the finished year-wrapped recap for this group.",
+  input_schema: {
+    type: "object",
+    properties: {
+      headline: { type: "string" },
+      personality: { type: "string" },
+      busiestDayReason: { type: "string" },
+      chapters: { type: "array", items: { type: "object", properties: { months: { type: "string" }, title: { type: "string" }, line: { type: "string" } }, required: ["months", "title", "line"] } },
+      awards: { type: "array", items: { type: "object", properties: { title: { type: "string" }, winner: { type: "string" }, reason: { type: "string" } }, required: ["title", "winner", "reason"] } },
+      topQuestions: { type: "array", items: { type: "string" } },
+      insideJokes: { type: "array", items: { type: "string" } },
+      prediction: { type: "string" },
+    },
+    required: ["headline", "personality", "busiestDayReason", "chapters", "awards", "topQuestions", "insideJokes", "prediction"],
+  },
+};
+
 async function writeRecap(stats, samples) {
   const anthropic = new Anthropic();
   const msg = await anthropic.messages.create({
     model: MODEL,
-    max_tokens: 1800,
-    system: SYSTEM,
+    max_tokens: 4000,
+    system: SYSTEM.replace(/Return ONLY valid JSON[\s\S]*?with this exact shape:/, "Call the write_recap tool with these fields:"),
+    tools: [RECAP_TOOL],
+    tool_choice: { type: "tool", name: "write_recap" },
     messages: [{ role: "user", content: JSON.stringify({ stats, samples }) }],
   });
+  const use = msg.content.find(c => c.type === "tool_use");
+  if (use && use.input && use.input.headline) return clean(use.input, stats);
   const text = msg.content.filter(c => c.type === "text").map(c => c.text).join("");
-  return clean(parseJson(text), stats);
+  try { return clean(parseJson(text), stats); }
+  catch (e) {
+    console.error("unparsed reply", msg.stop_reason, JSON.stringify(msg.content).slice(0, 800));
+    throw e;
+  }
 }
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
