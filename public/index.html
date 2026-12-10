@@ -43,9 +43,10 @@
       <h1>Your Telegram group's year, <span class="soft">wrapped.</span></h1>
       <p class="sub">Drop in your group's chat export. Get the numbers, the awards and the story of your community's year, with one link the whole group can open.</p>
       <div class="ctas">
-        <label class="btn primary" for="file">Upload result.json</label>
+        <label class="btn primary" for="file">Upload your export</label>
         <button class="btn ghost" data-sample>Try a sample group</button>
       </div>
+      <p class="note upnote">Works with result.json or the messages.html files. You can also <label class="link" for="folder">pick the whole export folder</label>.</p>
       <div class="facts">
         <div id="countFact" hidden><b id="countGroups">0</b>groups wrapped</div>
         <div><b>In your browser</b>stats run on your device</div>
@@ -84,12 +85,12 @@
   <section class="block" id="how" style="scroll-margin-top:80px">
     <div class="wrap">
       <h2>Get your group's export in two minutes.</h2>
-      <p class="lead">Telegram's phone apps can't export chats. Use Telegram Desktop on a computer.</p>
+      <p class="lead">Telegram's phone apps can't export chats. Use Telegram on a computer: Telegram Desktop or the Mac App Store app both work.</p>
       <div class="steps">
-        <div class="card"><span class="n">Step 1</span><h3>Open Telegram Desktop</h3><p>Download it from desktop.telegram.org. On Mac, the App Store version has no export option.</p></div>
+        <div class="card"><span class="n">Step 1</span><h3>Open Telegram on a computer</h3><p>Telegram Desktop from desktop.telegram.org, or the Telegram app from the Mac App Store.</p></div>
         <div class="card"><span class="n">Step 2</span><h3>Export chat history</h3><p>Open the group, click the three-dot menu at the top right, then pick Export chat history.</p></div>
-        <div class="card"><span class="n">Step 3</span><h3>Text only, JSON format</h3><p>Untick photos, videos and files. Set the format to Machine-readable JSON and pick this year's dates.</p></div>
-        <div class="card"><span class="n">Step 4</span><h3>Drop result.json here</h3><p>It's in Downloads, Telegram Desktop, ChatExport. Drag it onto this page or tap Upload.</p></div>
+        <div class="card"><span class="n">Step 3</span><h3>Text only, this year</h3><p>Turn media off so the export is quick, and pick this year's dates. In Telegram Desktop, JSON or HTML both work.</p></div>
+        <div class="card"><span class="n">Step 4</span><h3>Drop the export here</h3><p>Drag the whole export folder onto this page. Or upload result.json, or select every messages.html file together.</p></div>
       </div>
     </div>
   </section>
@@ -121,8 +122,9 @@
   </div>
 </footer>
 
-<input type="file" id="file" accept=".json,application/json" hidden>
-<div class="drop" id="drop"><div>Drop result.json</div></div>
+<input type="file" id="file" accept=".json,.html,application/json,text/html" multiple hidden>
+<input type="file" id="folder" webkitdirectory directory multiple hidden>
+<div class="drop" id="drop"><div>Drop your export</div></div>
 
 <div class="proc" id="proc" role="dialog" aria-live="polite">
   <div class="box">

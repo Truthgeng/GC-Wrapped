@@ -1,4 +1,5 @@
 import { analyze, buildSamples } from "/analyze.js";
+import { parseHtmlExport, isHtmlPage } from "/parse-html.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -157,13 +158,50 @@ async function run(getRaw, { sample = false } = {}) {
   }
 }
 
-function readFile(file) {
-  if (!file) return;
-  if (file.size > 400 * 1024 * 1024) { toast("That file is over 400 MB. Export text only, without media."); return; }
-  run(async () => {
-    const text = await file.text();
-    try { return JSON.parse(text); } catch { throw new Error("That file isn't valid JSON. In Telegram's export window, set the format to Machine-readable JSON."); }
-  });
+const MAX_BYTES = 400 * 1024 * 1024;
+const isJson = f => /\.json$/i.test(f.name) || f.type === "application/json";
+
+// Takes whatever the user picked or dropped: result.json, one or more messages.html pages, or a whole export folder.
+function readFiles(files) {
+  files = [...(files || [])].filter(f => f && !/^\./.test(f.name));
+  if (!files.length) return;
+  const json = files.find(f => /^result\.json$/i.test(f.name)) || files.find(isJson);
+  const pages = files.filter(f => isHtmlPage(f.name));
+  if (json) {
+    if (json.size > MAX_BYTES) { toast("That file is over 400 MB. Export text only, without media."); return; }
+    return run(async () => {
+      const text = await json.text();
+      try { return JSON.parse(text); } catch { throw new Error("That file isn't valid JSON. Try the export again, or upload the messages.html files instead."); }
+    });
+  }
+  if (pages.length) {
+    if (pages.reduce((s, f) => s + f.size, 0) > MAX_BYTES) { toast("Those files are over 400 MB. Export text only, without media."); return; }
+    return run(async () => parseHtmlExport(await Promise.all(pages.map(async f => ({ name: f.name, html: await f.text() })))));
+  }
+  toast(files.some(f => /\.html?$/i.test(f.name)) ? "Pick the messages.html files from your export folder." : "Upload result.json or the messages.html files from your Telegram export.");
+}
+
+// A dropped folder arrives as a directory entry. Walk it and collect the files we can use.
+async function filesFromDrop(dt) {
+  const entries = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!entries.some(e => e.isDirectory)) return [...dt.files];
+  const out = [];
+  const walk = async (entry, depth) => {
+    if (entry.isFile) {
+      if (/^result\.json$/i.test(entry.name) || isHtmlPage(entry.name) || (depth === 0 && /\.json$/i.test(entry.name)))
+        out.push(await new Promise((res, rej) => entry.file(res, rej)));
+      return;
+    }
+    if (!entry.isDirectory || depth > 2 || /^(photos|files|video_files|voice_messages|round_video_messages|stickers|css|js|images)$/i.test(entry.name)) return;
+    const reader = entry.createReader();
+    let batch;
+    do {
+      batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+      for (const e of batch) await walk(e, depth + 1);
+    } while (batch.length);
+  };
+  for (const e of entries) await walk(e, 0);
+  return out;
 }
 
 /* ---------- story ---------- */
@@ -645,7 +683,8 @@ async function loadShared(id) {
   }
 }
 
-$("#file").addEventListener("change", e => { readFile(e.target.files[0]); e.target.value = ""; });
+$("#file").addEventListener("change", e => { readFiles(e.target.files); e.target.value = ""; });
+$("#folder").addEventListener("change", e => { readFiles(e.target.files); e.target.value = ""; });
 document.querySelectorAll("[data-sample]").forEach(b => b.addEventListener("click", () =>
   run(async () => { const r = await fetch("/sample.json"); if (!r.ok) throw new Error("Couldn't load the sample."); return r.json(); }, { sample: true })));
 
@@ -653,7 +692,10 @@ let dragDepth = 0;
 addEventListener("dragenter", e => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { dragDepth++; $("#drop").classList.add("on"); } });
 addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("#drop").classList.remove("on"); } });
 addEventListener("dragover", e => e.preventDefault());
-addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; $("#drop").classList.remove("on"); const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+addEventListener("drop", async e => {
+  e.preventDefault(); dragDepth = 0; $("#drop").classList.remove("on");
+  try { readFiles(await filesFromDrop(e.dataTransfer)); } catch { readFiles(e.dataTransfer.files); }
+});
 
 addEventListener("popstate", () => location.reload());
 

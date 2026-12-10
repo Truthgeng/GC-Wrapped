@@ -49,6 +49,8 @@ nav a.link:hover{color:var(--ink)}
 .hero h1 .soft{color:var(--mute)}
 .hero p.sub{margin-top:26px;font-size:clamp(17px,1.6vw,20px);color:var(--mute);max-width:600px}
 .ctas{display:flex;gap:12px;margin-top:34px;flex-wrap:wrap}
+.upnote{color:var(--mute);font-size:14px;margin-top:14px}
+.upnote label.link{color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .facts{display:flex;gap:28px;margin-top:38px;flex-wrap:wrap;color:var(--mute);font-size:14px}
 .facts b{color:var(--ink);font-weight:600;display:block;font-size:15px}
 .hero-band{position:relative;flex:1;min-height:230px;margin-top:20px}

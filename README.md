@@ -1,11 +1,12 @@
 # GC Wrapped
 
-Your Telegram group's year, wrapped. Upload a Telegram Desktop chat export (result.json) and get the stats, AI-written awards and the story of the group's year, with one share link the whole group can open.
+Your Telegram group's year, wrapped. Upload a Telegram chat export (Telegram Desktop's result.json, or the messages.html files from any Telegram desktop app, including the Mac App Store one) and get the stats, AI-written awards and the story of the group's year, with one share link the whole group can open.
 
 Built for Netlify Unwrapped, Week 2 (year in review).
 
 ## How it works
 
+- `public/parse-html.js` turns an HTML export (messages.html, messages2.html, ...) into the same shape as result.json. It handles both the Mac App Store and Telegram Desktop HTML formats, joins multi-page exports, and drops the fake replies that topic groups add.
 - `public/analyze.js` reads the export in the browser and counts everything: messages, members, busiest day, peak hour, heatmap, replies, reactions, words, emoji. The file never leaves the device.
 - About 200 short sample lines plus the stats go to `netlify/functions/wrap.mjs`, which calls Claude Haiku through **Netlify AI Gateway** to write the headline, chapters, awards, top questions, inside jokes and a prediction. Award winners are checked against real member names.
 - The finished recap is saved in **Netlify Database** (`recaps` table). Uploading the same export again returns the saved recap with no second AI call.
