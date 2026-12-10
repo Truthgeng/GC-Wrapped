@@ -43,8 +43,7 @@ POOLS = {
     "mod": ["Reminder: admins will never DM you first.", "Please use the support ticket for wallet issues.",
             "Welcome to all the new members 👋", "AMA starts in 30 minutes, set reminders",
             "Fake link removed. Stay safe.", "Docs are pinned at the top.", "Snapshot details are in the announcement channel."],
-    "team": ["Testnet v2 is live.", "We'll share the token timeline soon.", "Thanks for the patience everyone, update tomorrow.",
-             "Mainnet is live. Thank you for being here from day one."],
+    "team": ["Testnet v2 is live.", "We'll share the token timeline soon.", "Thanks for the patience everyone, update tomorrow."],
     "night": ["still up?", "3am chart watching again", "can't sleep, reading docs", "night shift checking in 🌙"],
 }
 

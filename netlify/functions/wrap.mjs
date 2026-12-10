@@ -51,7 +51,7 @@ function clean(ai, stats) {
       .map(a => ({ title: s(a.title, 48), winner: a.winner, reason: s(a.reason, 140) })),
     topQuestions: (ai.topQuestions || []).slice(0, 5).map(q => s(q, 90)),
     insideJokes: (ai.insideJokes || []).slice(0, 3).map(q => s(q, 100)),
-    prediction: s(ai.prediction, 150),
+    prediction: s(ai.prediction, 150).replace(/^\s*next year[:,]?\s*/i, "").replace(/^./, c => c.toUpperCase()),
     model: MODEL,
   };
 }
