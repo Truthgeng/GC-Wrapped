@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { battleRounds } from "./score.mjs";
 import { displayName } from "./ranks.mjs";
+import { allowAI } from "./limits.mjs";
 
 const MODEL = process.env.WRAP_MODEL || "claude-haiku-5-5";
 export const parse = v => (typeof v === "string" ? JSON.parse(v) : v);
@@ -110,6 +111,8 @@ export async function ensureCommentary(db, battle, A, B) {
   const a = side(A), b = side(B);
   const winnerName = battle.winner_id === A.id ? a.name : battle.winner_id === B.id ? b.name : null;
   const result = { rounds: parse(battle.rounds), aWins: battle.a_rounds, bWins: battle.b_rounds, winnerName };
+  // Site-wide cap on commentary calls; past it, battles still show with plain commentary
+  try { if (!(await allowAI(db, "site", "commentary", 40, 40))) return fallbackCommentary(a, b, result); } catch { }
   let commentary;
   try { commentary = await commentate({ name: a.name, cls: a.cls, score: a.score, members: a.members }, { name: b.name, cls: b.cls, score: b.score, members: b.members }, result); }
   catch (e) { console.error("commentary failed", e.message); return fallbackCommentary(a, b, result); }

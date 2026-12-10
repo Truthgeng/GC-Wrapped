@@ -4,18 +4,10 @@
 
 [functions]
   node_bundler = "esbuild"
+  external_node_modules = ["@resvg/resvg-js"]
+  included_files = ["netlify/fonts/*.ttf"]
 
-# Share links: /r/<id> loads the app, which fetches the recap from the database
-[[redirects]]
-  from = "/r/*"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/vs/*"
-  to = "/index.html"
-  status = 200
-
+# /r/<id> and /vs/<id> are served by the share function, which adds link preview tags
 [[headers]]
   for = "/*"
   [headers.values]

@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { getDatabase } from "@netlify/database";
 import crypto from "node:crypto";
 import { computeScore, fallbackCodename } from "../lib/score.mjs";
+import { allowAI } from "../lib/limits.mjs";
 
 const MODEL = process.env.WRAP_MODEL || "claude-haiku-5-5";
 const MAX_BODY = 300_000;
@@ -109,7 +110,7 @@ async function writeRecap(stats, samples) {
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
-export default async (req) => {
+export default async (req, context) => {
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
   const raw = await req.text();
   if (raw.length > MAX_BODY) return json({ error: "Payload too large." }, 413);
@@ -143,6 +144,14 @@ export default async (req) => {
     } catch (e) { console.error("lookup failed", e.message); }
   }
 
+  // Daily caps keep the free AI credits safe: 5 new recaps per visitor, 20 across the site
+  if (db && !stats.sample) {
+    try {
+      if (!(await allowAI(db, context?.ip, "wrap", 5, 20)))
+        return json({ error: "GC Wrapped has hit today's limit for new recaps. Try again tomorrow, or open a recap someone already shared." }, 429);
+    } catch (e) { console.error("limit check failed", e.message); }
+  }
+
   let ai;
   try {
     ai = await writeRecap(stats, samples);
@@ -173,4 +182,8 @@ export default async (req) => {
   return json({ id, owner, ai, cached: false });
 };
 
-export const config = { path: "/api/wrap", method: "POST" };
+export const config = {
+  path: "/api/wrap", method: "POST",
+  // Burst protection on top of the daily caps
+  rateLimit: { action: "rate_limit", aggregateBy: ["ip", "domain"], windowSize: 60, windowLimit: 4 },
+};
