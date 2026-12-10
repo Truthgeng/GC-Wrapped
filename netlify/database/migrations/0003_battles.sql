@@ -1,0 +1,29 @@
+ALTER TABLE recaps ADD COLUMN IF NOT EXISTS codename TEXT;
+ALTER TABLE recaps ADD COLUMN IF NOT EXISTS show_name BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE recaps ADD COLUMN IF NOT EXISTS score INTEGER;
+ALTER TABLE recaps ADD COLUMN IF NOT EXISTS score_parts JSONB;
+ALTER TABLE recaps ADD COLUMN IF NOT EXISTS weight_class TEXT;
+ALTER TABLE recaps ADD COLUMN IF NOT EXISTS wins INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE recaps ADD COLUMN IF NOT EXISTS losses INTEGER NOT NULL DEFAULT 0;
+
+CREATE INDEX IF NOT EXISTS recaps_listed_score_idx ON recaps (score DESC) WHERE listed;
+
+CREATE TABLE IF NOT EXISTS battles (
+  id TEXT PRIMARY KEY,
+  a_id TEXT NOT NULL REFERENCES recaps(id) ON DELETE CASCADE,
+  b_id TEXT NOT NULL REFERENCES recaps(id) ON DELETE CASCADE,
+  pair_key TEXT UNIQUE NOT NULL,
+  winner_id TEXT,
+  a_rounds INTEGER NOT NULL DEFAULT 0,
+  b_rounds INTEGER NOT NULL DEFAULT 0,
+  rounds JSONB NOT NULL,
+  commentary JSONB NOT NULL,
+  views INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS battles_a_idx ON battles (a_id);
+CREATE INDEX IF NOT EXISTS battles_b_idx ON battles (b_id);
+
+-- Public handle for the leaderboard and battles, so a codename group's recap link never shows there
+ALTER TABLE recaps ADD COLUMN IF NOT EXISTS public_id TEXT UNIQUE;

@@ -11,6 +11,11 @@
   to = "/index.html"
   status = 200
 
+[[redirects]]
+  from = "/vs/*"
+  to = "/index.html"
+  status = 200
+
 [[headers]]
   for = "/*"
   [headers.values]

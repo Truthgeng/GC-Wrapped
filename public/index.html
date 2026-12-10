@@ -55,14 +55,21 @@
     <div class="wrap">
       <div class="lb-head">
         <div>
-          <h2>The loudest group chats of the year.</h2>
-          <p class="lead">Groups appear here only when the person who wrapped them adds them. Numbers come from each group's own export.</p>
+          <h2>Group chats, in the ring.</h2>
+          <p class="lead">Every listed group gets a Group Score out of 100 for how alive it is, not how big it is, and competes in its weight class. Challenge another group to a battle. Groups can join under an AI codename, and member names never appear here.</p>
         </div>
         <div class="tabs" role="tablist" id="lbTabs">
-          <button role="tab" data-sort="messages" aria-selected="true">Most messages</button>
+          <button role="tab" data-sort="score" aria-selected="true">Group Score</button>
+          <button role="tab" data-sort="messages" aria-selected="false">Messages</button>
           <button role="tab" data-sort="busiest" aria-selected="false">Biggest day</button>
-          <button role="tab" data-sort="views" aria-selected="false">Most viewed</button>
+          <button role="tab" data-sort="views" aria-selected="false">Views</button>
         </div>
+      </div>
+      <div class="classes" id="lbClasses">
+        <button data-cls="all" aria-pressed="true">All classes</button>
+        <button data-cls="small" aria-pressed="false">Small <span>under 100</span></button>
+        <button data-cls="mid" aria-pressed="false">Mid <span>100 to 1,000</span></button>
+        <button data-cls="large" aria-pressed="false">Large <span>1,000+</span></button>
       </div>
       <div class="card lb" id="lbList"><p class="note">Loading leaderboard...</p></div>
     </div>
@@ -92,7 +99,8 @@
         <div class="card"><h3>What leaves your device</h3><ul>
           <li>The stats, plus about 200 short sample lines, go to the AI once to write the awards.</li>
           <li>Only the finished recap is saved, so your share link works.</li>
-          <li>Upload the same export again and you get the same link, with no second AI run.</li></ul></div>
+          <li>Upload the same export again and you get the same link, with no second AI run.</li>
+          <li>The leaderboard and battles only use group totals. Join under a codename and nobody can tell which group it is.</li></ul></div>
       </div>
     </div>
   </section>

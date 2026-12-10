@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getDatabase } from "@netlify/database";
 import crypto from "node:crypto";
+import { computeScore, fallbackCodename } from "../lib/score.mjs";
 
 const MODEL = process.env.WRAP_MODEL || "claude-haiku-5-5";
 const MAX_BODY = 300_000;
@@ -23,7 +24,8 @@ Return ONLY valid JSON, no markdown fences, with this exact shape:
  "awards": [ {"title": "funny award name, max 5 words", "winner": "exact member name", "reason": "max 110 chars"} ],
  "topQuestions": ["the 5 most asked questions, rewritten as one clean question each, max 70 chars"],
  "insideJokes": ["3 recurring bits or phrases from the chat, max 80 chars each"],
- "prediction": "one cheeky prediction for next year, max 120 chars"
+ "prediction": "one cheeky prediction for next year, max 120 chars",
+ "codename": "an anonymous 2 to 4 word nickname for the group based on its vibe, like The Midnight Degens. It must not contain the group name, the project or token name, or any member name"
 }
 Give 4 chapters covering the year in order, and exactly 6 awards. Every award must go to a different person: never give one person two awards. Spread them across the top members and superlatives, not just the most active member.`;
 
@@ -34,6 +36,14 @@ function parseJson(text) {
   const t = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
   const a = t.indexOf("{"), b = t.lastIndexOf("}");
   return JSON.parse(t.slice(a, b + 1));
+}
+
+function safeCodename(raw, stats, names) {
+  const c = typeof raw === "string" ? raw.replace(/[^\p{L}\p{N} '&-]/gu, "").trim().slice(0, 40) : "";
+  const low = c.toLowerCase();
+  const groupWords = String(stats.group?.name || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3 && !["community", "group", "official", "chat"].includes(w));
+  const leaks = groupWords.some(w => low.includes(w)) || [...names].some(n => n && n.length > 2 && low.includes(n.toLowerCase().split(/[^\p{L}\p{N}]+/u)[0]));
+  return c.split(/\s+/).length >= 2 && !leaks ? c : null;
 }
 
 function clean(ai, stats) {
@@ -52,6 +62,7 @@ function clean(ai, stats) {
     topQuestions: (ai.topQuestions || []).slice(0, 5).map(q => s(q, 90)),
     insideJokes: (ai.insideJokes || []).slice(0, 3).map(q => s(q, 100)),
     prediction: s(ai.prediction, 150).replace(/^\s*next year[:,]?\s*/i, "").replace(/^./, c => c.toUpperCase()),
+    codename: safeCodename(ai.codename, stats, names),
     model: MODEL,
   };
 }
@@ -70,8 +81,9 @@ const RECAP_TOOL = {
       topQuestions: { type: "array", items: { type: "string" } },
       insideJokes: { type: "array", items: { type: "string" } },
       prediction: { type: "string" },
+      codename: { type: "string" },
     },
-    required: ["headline", "personality", "busiestDayReason", "chapters", "awards", "topQuestions", "insideJokes", "prediction"],
+    required: ["headline", "personality", "busiestDayReason", "chapters", "awards", "topQuestions", "insideJokes", "prediction", "codename"],
   },
 };
 
@@ -144,9 +156,12 @@ export default async (req) => {
     try {
       id = newId();
       owner = crypto.randomBytes(18).toString("base64url");
-      const rows = await db.sql`INSERT INTO recaps (id, stats_hash, group_name, year, stats, ai, owner_hash, messages, members, busiest_day, per_day, is_sample)
+      const sc = computeScore(stats);
+      const codename = ai.codename || fallbackCodename(hash);
+      const rows = await db.sql`INSERT INTO recaps (id, stats_hash, group_name, year, stats, ai, owner_hash, messages, members, busiest_day, per_day, is_sample, score, score_parts, weight_class, codename)
         VALUES (${id}, ${hash}, ${String(stats.group?.name || "Group").slice(0, 120)}, ${stats.year}, ${statsText}::jsonb, ${JSON.stringify(ai)}::jsonb,
-                ${sha(owner)}, ${messages}, ${members}, ${busiest}, ${perDay}, ${!!stats.sample})
+                ${sha(owner)}, ${messages}, ${members}, ${busiest}, ${perDay}, ${!!stats.sample},
+                ${sc.score}, ${JSON.stringify(sc.parts)}::jsonb, ${sc.cls}, ${codename})
         ON CONFLICT (stats_hash) DO NOTHING RETURNING id`;
       if (!rows.length) {
         // Someone saved the same export a moment ago: hand back theirs, without the owner key

@@ -141,10 +141,10 @@ async function run(getRaw, { sample = false } = {}) {
     await tick();
     procStep(5);
     if (data.id && data.owner) setOwner(data.id, data.owner);
-    state = { id: data.id, stats: analysis.stats, ai: data.ai, owner: data.id ? getOwner(data.id) : null, listed: false, ranks: null };
+    state = { id: data.id, stats: analysis.stats, ai: data.ai, owner: data.id ? getOwner(data.id) : null, listed: false, ranks: null, board: null };
     if (data.cached && data.id) {
       // Same export as before: pick up its leaderboard status
-      fetch(`/api/recap/${data.id}`).then(r => r.ok ? r.json() : null).then(d => { if (d && state && state.id === d.id) { state.listed = d.listed; state.ranks = d.ranks; if ($("#recap").classList.contains("on")) showRecap(); } }).catch(() => { });
+      fetch(`/api/recap/${data.id}`, { headers: ownerHeaders(data.id) }).then(r => r.ok ? r.json() : null).then(d => { if (d && state && state.id === d.id) { state.listed = d.listed; state.ranks = d.ranks; state.board = d.board; if ($("#recap").classList.contains("on")) showRecap(); } }).catch(() => { });
     }
     if (data.id) history.pushState({}, "", `/r/${data.id}`);
     await tick();
@@ -244,7 +244,7 @@ function slidesFor({ stats: s, ai }) {
     <p class="s enter">Send it to the group so everyone can see their awards.</p>
     <div class="end-actions">
       <button class="btn primary" data-act="share">${state && state.id ? "Copy share link" : "Share"}</button>
-      ${canList() && !state.listed ? `<button class="btn ghost" data-act="list">Add to the leaderboard</button>` : ""}
+      ${canList() && !state.listed ? `<button class="btn ghost" data-act="join">Join the leaderboard</button>` : ""}
       <button class="btn ghost" data-act="card">Download card</button>
       <button class="btn ghost" data-act="full">See full recap</button>
     </div>`);
@@ -309,7 +309,11 @@ async function act(a) {
     }
     try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch { prompt("Copy this link", url); }
   }
-  if (a === "list" || a === "unlist") return setListed(a === "list");
+  if (a === "listcode") return setListed(true, false);
+  if (a === "listname" || a === "usename") return setListed(true, true);
+  if (a === "usecode") return setListed(true, false);
+  if (a === "unlist") return setListed(false);
+  if (a === "join") { closeStory(); const c = document.querySelector(".lbcard"); if (c) c.scrollIntoView({ block: "center" }); return; }
   if (a === "card") downloadCard();
   if (a === "full") { closeStory(); scrollTo({ top: 0 }); }
   if (a === "story") openStory();
@@ -391,6 +395,7 @@ function showRecap() {
     <div class="made">${visitor ? `<p class="note" style="margin-bottom:14px">Want this for your own group?</p><a class="btn primary" href="/">Wrap your group</a>` : `<a class="btn ghost" href="/">Wrap another group</a>`}</div>`;
   r.classList.add("on");
   r.onclick = e => { const b = e.target.closest("[data-act]"); if (b) act(b.dataset.act); };
+  loadMyBattles();
   document.title = `${s.group.name} · ${s.year || ""} wrapped`;
 }
 
@@ -444,68 +449,184 @@ async function downloadCard() {
 }
 
 /* ---------- leaderboard ---------- */
+const CLASS_NAME = { small: "Small", mid: "Mid", large: "Large" };
+const CLASS_RANGE = { small: "under 100 members", mid: "100 to 1,000 members", large: "1,000+ members" };
 function canList() { return !!(state && state.id && state.owner && !state.stats.sample); }
+const myGroup = () => { try { return JSON.parse(localStorage.getItem("gcw:mygroup") || "null"); } catch { return null; } };
+const setMyGroup = v => { try { v ? localStorage.setItem("gcw:mygroup", JSON.stringify(v)) : localStorage.removeItem("gcw:mygroup"); } catch { } };
+const ownerHeaders = id => { const o = getOwner(id); return o ? { "x-owner": o } : {}; };
 
-function ranksHTML(r) {
+function ranksHTML(r, b) {
   if (!r) return "";
-  return `<div class="ranks"><span><b>${ordinal(r.messages)}</b> most messages</span><span><b>${ordinal(r.busiest)}</b> biggest day</span><span><b>${ordinal(r.views)}</b> most viewed</span><span>${fmt(r.total)} groups listed</span></div>`;
+  const cls = b && b.cls ? `<span><b>${ordinal(r.score)}</b> of ${fmt(r.class_total)} in ${CLASS_NAME[b.cls]}</span>` : "";
+  return `<div class="ranks">${cls}<span><b>${ordinal(r.messages)}</b> most messages</span><span><b>${ordinal(r.busiest)}</b> biggest day</span><span><b>${ordinal(r.views)}</b> most viewed</span><span>${fmt(r.total)} groups listed</span></div>`;
+}
+
+const PART_LABEL = { activity: ["Activity", 30], reactions: ["Hype", 20], consistency: ["Consistency", 20], conversation: ["Conversation", 15], spread: ["Spread", 15] };
+function scoreHTML(b) {
+  if (!b || b.score == null) return "";
+  const parts = b.parts ? Object.entries(PART_LABEL).map(([k, [label, max]]) =>
+    `<div class="part"><span>${label}</span><i><b style="width:${Math.round((b.parts[k] || 0) / max * 100)}%"></b></i><em>${b.parts[k] || 0}/${max}</em></div>`).join("") : "";
+  return `<div class="scorebox"><div class="ring" style="--p:${b.score}"><b>${b.score}</b><span>Group Score</span></div><div class="parts">${parts}</div></div>`;
 }
 
 function lbCardHTML() {
-  const s = state;
+  const s = state, b = s.board;
   if (s.stats.sample) return `<div class="card c12 lbcard"><div><h3>Leaderboard</h3><p class="note">The sample group stays off the leaderboard. Wrap a real group to compete.</p></div><a class="btn ghost sm" href="/#leaderboard">See the leaderboard</a></div>`;
   if (canList()) {
-    return s.listed
-      ? `<div class="card c12 lbcard"><div><h3>On the leaderboard</h3>${ranksHTML(s.ranks)}</div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn ghost sm" href="/#leaderboard">View leaderboard</a><button class="btn ghost sm" data-act="unlist">Remove</button></div></div>`
-      : `<div class="card c12 lbcard"><div><h3>Leaderboard</h3><p class="note">Add ${esc(s.stats.group.name)} to the public leaderboard to see how it ranks. Only the group name, year and totals are shown.</p></div><button class="btn primary sm" data-act="list">Add to the leaderboard</button></div>`;
+    if (s.listed && b) {
+      return `<div class="card c12 lbcard listed">
+        <div class="lbmain">
+          <h3>On the leaderboard as <span class="dn">${esc(b.name)}</span>${b.showName ? "" : ` <span class="tag">codename</span>`}</h3>
+          <p class="note">${CLASS_NAME[b.cls]} weight class (${CLASS_RANGE[b.cls]}) · record ${b.wins}W ${b.losses}L${b.showName ? "" : " · only you can see which group this is"}</p>
+          ${ranksHTML(s.ranks, b)}
+          <div class="lbacts"><a class="btn primary sm" href="/#leaderboard">Find a group to battle</a><button class="btn ghost sm" data-act="${b.showName ? "usecode" : "usename"}">${b.showName ? "Use the codename instead" : "Show the real group name"}</button><button class="btn ghost sm" data-act="unlist">Remove</button></div>
+          <div id="myBattles"></div>
+        </div>
+        ${scoreHTML(b)}
+      </div>`;
+    }
+    const code = s.ai && s.ai.codename;
+    return `<div class="card c12 lbcard">
+      <div><h3>Join the leaderboard</h3>
+      <p class="note">Your group gets a Group Score out of 100 and competes in its weight class, then can battle other groups. Member names never appear there. Join under an AI codename${code ? ` (<b style="color:var(--ink)">${esc(code)}</b>)` : ""} so nobody knows which group it is, or under the real name.</p></div>
+      <div class="lbacts"><button class="btn primary sm" data-act="listcode">Join with codename</button><button class="btn ghost sm" data-act="listname">Join with group name</button></div>
+    </div>`;
   }
-  if (s.listed && s.ranks) return `<div class="card c12 lbcard"><div><h3>Leaderboard</h3>${ranksHTML(s.ranks)}</div><a class="btn ghost sm" href="/#leaderboard">View leaderboard</a></div>`;
+  if (s.listed && b) return `<div class="card c12 lbcard listed"><div class="lbmain"><h3>On the leaderboard</h3><p class="note">${CLASS_NAME[b.cls]} weight class · record ${b.wins}W ${b.losses}L</p>${ranksHTML(s.ranks, b)}<div class="lbacts"><a class="btn ghost sm" href="/#leaderboard">View leaderboard</a></div></div>${scoreHTML(b)}</div>`;
   return "";
 }
 
-async function setListed(listed) {
+async function loadMyBattles() {
+  const box = $("#myBattles"); if (!box || !state.board || !state.board.pid) return;
+  try {
+    const d = await (await fetch(`/api/battle/for?pid=${encodeURIComponent(state.board.pid)}`)).json();
+    if (!d.battles || !d.battles.length) { box.innerHTML = `<p class="note" style="margin-top:14px">No battles yet. Challenge a group from the leaderboard.</p>`; return; }
+    box.innerHTML = `<div class="mybattles">${d.battles.map(x => `<a href="/vs/${encodeURIComponent(x.id)}" class="res ${x.result}"><b>${x.result === "win" ? "W" : x.result === "loss" ? "L" : "D"}</b> vs ${esc(x.opponent)}</a>`).join("")}</div>`;
+  } catch { }
+}
+
+async function setListed(listed, showName = false) {
   if (!canList()) return;
   try {
-    const res = await fetch("/api/leaderboard", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: state.id, owner: state.owner, listed }) });
+    const res = await fetch("/api/leaderboard", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: state.id, owner: state.owner, listed, showName }) });
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || "Couldn't update the leaderboard.");
-    state.listed = d.listed; state.ranks = d.ranks;
+    state.listed = d.listed; state.ranks = d.ranks; state.board = d.board;
+    if (listed && d.board) setMyGroup({ id: state.id, pid: d.board.pid, name: d.board.name });
+    else { const mg = myGroup(); if (mg && mg.id === state.id) setMyGroup(null); }
     const fromStory = $("#story").classList.contains("on");
     if (fromStory) closeStory();
     showRecap();
-    if (fromStory) { const c = document.querySelector(".lbcard"); if (c) c.scrollIntoView({ block: "center" }); }
-    toast(listed && d.ranks ? `Listed. ${ordinal(d.ranks.messages)} for most messages` : "Removed from the leaderboard");
+    const c = document.querySelector(".lbcard"); if (c && fromStory) c.scrollIntoView({ block: "center" });
+    toast(listed && d.board ? `Listed as ${d.board.name}. Group Score ${d.board.score}` : "Removed from the leaderboard");
   } catch (e) { toast(e.message); }
 }
 
+let lbSort = "score", lbClass = "all";
 const METRIC = {
+  score: r => [r.score ?? "-", "score"],
   messages: r => [fmt(r.messages), "messages"],
-  busiest: r => [fmt(r.busiest_day), "in one day"],
+  busiest: r => [fmt(r.busiest), "in one day"],
   views: r => [fmt(r.views), "views"],
 };
-async function loadLeaderboard(sort = "messages") {
+async function loadLeaderboard() {
   const box = $("#lbList"); if (!box) return;
-  document.querySelectorAll("#lbTabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.sort === sort)));
+  document.querySelectorAll("#lbTabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.sort === lbSort)));
+  document.querySelectorAll("#lbClasses button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.cls === lbClass)));
+  const mg = myGroup();
   try {
-    const res = await fetch(`/api/leaderboard?sort=${sort}`);
+    const res = await fetch(`/api/leaderboard?sort=${lbSort}${lbClass !== "all" ? `&class=${lbClass}` : ""}`);
     if (!res.ok) throw new Error();
     const d = await res.json();
     if (!d.rows.length) {
-      box.innerHTML = `<div class="lb-empty">No groups on the board yet. Wrap yours and take the top spot.<br><label class="btn primary sm" for="file">Wrap my group</label></div>`;
+      box.innerHTML = `<div class="lb-empty">${lbClass === "all" ? "No groups on the board yet." : `No ${CLASS_NAME[lbClass]} groups yet.`} Wrap yours and take the top spot.<br><label class="btn primary sm" for="file">Wrap my group</label></div>`;
       return;
     }
-    box.innerHTML = d.rows.map((r, i) => {
-      const [v, unit] = METRIC[sort](r);
-      return `<a class="lbrow new" style="animation-delay:${i * 30}ms" href="/r/${encodeURIComponent(r.id)}">
+    box.innerHTML = (mg ? `<p class="lb-me">Battling as <b>${esc(mg.name)}</b>. Pick a group and tap Challenge.</p>` : "") + d.rows.map((r, i) => {
+      const [v, unit] = METRIC[lbSort](r);
+      const name = r.recapId ? `<a href="/r/${encodeURIComponent(r.recapId)}">${esc(r.name)}</a>` : esc(r.name);
+      const isMe = mg && mg.pid === r.pid;
+      const btn = mg && !isMe ? `<button class="btn ghost sm challenge" data-pid="${esc(r.pid)}" data-name="${esc(r.name)}">Challenge</button>` : isMe ? `<span class="tag">you</span>` : "";
+      return `<div class="lbrow new${isMe ? " me" : ""}" style="animation-delay:${i * 30}ms">
         <span class="rk">${i + 1}</span>
-        <div style="min-width:0"><div class="gn">${esc(r.group_name)}${r.year ? ` <span style="color:var(--dim);font-weight:600">${r.year}</span>` : ""}</div><div class="hl">${fmt(r.members)} members · ${esc(r.headline || "")}</div></div>
-        <div class="val"><b>${v}</b><span>${unit}</span></div></a>`;
+        <div style="min-width:0"><div class="gn">${name}${r.codename ? ` <span class="tag">codename</span>` : ""}</div>
+          <div class="hl"><span class="cls ${r.cls}">${CLASS_NAME[r.cls] || ""}</span> ${fmt(r.members)} members · ${r.wins}W ${r.losses}L</div></div>
+        <div class="val"><b>${v}</b><span>${unit}</span></div>
+        <div class="act">${btn}</div></div>`;
     }).join("");
   } catch {
     box.innerHTML = `<div class="lb-empty">The leaderboard couldn't load right now.</div>`;
   }
 }
-document.querySelectorAll("#lbTabs button").forEach(b => b.addEventListener("click", () => loadLeaderboard(b.dataset.sort)));
+document.querySelectorAll("#lbTabs button").forEach(b => b.addEventListener("click", () => { lbSort = b.dataset.sort; loadLeaderboard(); }));
+document.querySelectorAll("#lbClasses button").forEach(b => b.addEventListener("click", () => { lbClass = b.dataset.cls; loadLeaderboard(); }));
+$("#lbList") && $("#lbList").addEventListener("click", e => { const b = e.target.closest(".challenge"); if (b) challenge(b.dataset.pid, b.dataset.name, b); });
+
+async function challenge(pid, name, btn) {
+  const mg = myGroup(); if (!mg) return;
+  const owner = getOwner(mg.id);
+  if (!owner) { toast("Open your own recap in this browser to battle."); return; }
+  if (btn) { btn.disabled = true; btn.textContent = "Calling the fight..."; }
+  try {
+    const res = await fetch("/api/battle", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: mg.id, owner, opponent: pid }) });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "Couldn't start the battle.");
+    location.href = `/vs/${d.id}`;
+  } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = "Challenge"; } }
+}
+
+/* ---------- battle page ---------- */
+async function loadBattle(id) {
+  $("#landing").style.display = "none";
+  const r = $("#recap"); r.classList.add("on");
+  r.innerHTML = `<p class="note" style="padding:60px 0">Loading battle...</p>`;
+  try {
+    const res = await fetch(`/api/battle/${encodeURIComponent(id)}`);
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "Not found");
+    const c = d.commentary || {};
+    const sideHTML = (s, key) => `<div class="fighter ${d.winner === key ? "won" : d.winner === "draw" ? "" : "lost"}">
+        ${d.winner === key ? `<span class="crown">Winner</span>` : ""}
+        <div class="fname">${s.recapId ? `<a href="/r/${encodeURIComponent(s.recapId)}">${esc(s.name)}</a>` : esc(s.name)}</div>
+        <div class="fmeta"><span class="cls ${s.cls}">${CLASS_NAME[s.cls] || ""}</span>${s.codename ? ` <span class="tag">codename</span>` : ""}</div>
+        <div class="fscore"><b>${s.score ?? "-"}</b><span>Group Score</span></div>
+        <div class="fmeta">${fmt(s.members)} members · ${s.wins}W ${s.losses}L</div></div>`;
+    r.innerHTML = `
+      <div class="battle">
+        <p class="kick">Group battle · ${d.rounds.length} rounds</p>
+        <h1 class="btitle">${esc(c.title || `${d.a.name} vs ${d.b.name}`)}</h1>
+        <p class="intro">${esc(c.intro || "")}</p>
+        <div class="ring-row">
+          ${sideHTML(d.a, "a")}
+          <div class="tally"><b>${d.aRounds}</b><span>vs</span><b>${d.bRounds}</b><small>rounds won</small></div>
+          ${sideHTML(d.b, "b")}
+        </div>
+        <div class="rounds">${d.rounds.map((x, i) => `
+          <div class="round" style="animation-delay:${200 + i * 140}ms">
+            <div class="rv ${x.winner === "a" ? "win" : ""}">${esc(x.a)}</div>
+            <div class="rmid"><b>Round ${i + 1}: ${esc(x.name)}</b><span>${esc(x.label)}</span>${c.roundLines && c.roundLines[i] ? `<em>${esc(c.roundLines[i])}</em>` : ""}</div>
+            <div class="rv ${x.winner === "b" ? "win" : ""}">${esc(x.b)}</div>
+          </div>`).join("")}
+        </div>
+        <div class="card verdict-card"><h3>The verdict</h3><p>${esc(c.verdict || "")}</p>${d.aRounds === d.bRounds && d.winner !== "draw" ? `<p class="note" style="margin-top:8px">Rounds were level, so the higher Group Score took it.</p>` : ""}</div>
+        <div class="bacts">
+          <button class="btn primary" id="copyBattle">Copy battle link</button>
+          <a class="btn ghost" href="/#leaderboard">Leaderboard</a>
+          <a class="btn ghost" href="/">Wrap your group and fight</a>
+        </div>
+        <p class="note" style="margin-top:18px">Rounds compare group totals scaled by group size, so small groups can beat big ones. No member names are used. Viewed ${fmt(d.views)} ${d.views === 1 ? "time" : "times"}.</p>
+      </div>`;
+    $("#copyBattle").onclick = async () => {
+      const url = location.href;
+      if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share({ title: c.title || "Group battle", url }); return; } catch { } }
+      try { await navigator.clipboard.writeText(url); toast("Battle link copied"); } catch { prompt("Copy this link", url); }
+    };
+    document.title = `${d.a.name} vs ${d.b.name} · GC Wrapped`;
+  } catch (e) {
+    r.innerHTML = `<div style="padding:60px 0"><h1 style="font:800 48px var(--display)">This battle doesn't exist.</h1><a class="btn primary" href="/#leaderboard" style="margin-top:20px">See the leaderboard</a></div>`;
+  }
+}
 
 /* ---------- routing + inputs ---------- */
 async function loadShared(id) {
@@ -513,11 +634,12 @@ async function loadShared(id) {
   $("#recap").classList.add("on");
   $("#recap").innerHTML = `<p class="note" style="padding:60px 0">Loading recap...</p>`;
   try {
-    const res = await fetch(`/api/recap/${encodeURIComponent(id)}`);
+    const res = await fetch(`/api/recap/${encodeURIComponent(id)}`, { headers: ownerHeaders(id) });
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || "Not found");
-    state = { id: d.id, stats: d.stats, ai: d.ai, views: d.views, listed: d.listed, ranks: d.ranks, owner: getOwner(d.id) };
+    state = { id: d.id, stats: d.stats, ai: d.ai, views: d.views, listed: d.listed, ranks: d.ranks, board: d.board, owner: getOwner(d.id) };
     state.visitor = !state.owner;
+    if (state.owner && d.listed && d.board) setMyGroup({ id: d.id, pid: d.board.pid, name: d.board.name });
     showRecap();
   } catch (e) {
     $("#recap").innerHTML = `<div style="padding:60px 0"><h1 style="font:800 48px var(--display)">This recap doesn't exist.</h1><p class="note">The link may be wrong. You can make a new one.</p><a class="btn primary" href="/" style="margin-top:20px">Wrap a group</a></div>`;
@@ -541,4 +663,5 @@ fetch("/api/count").then(r => r.ok ? r.json() : null).then(d => {
 }).catch(() => { });
 
 const m = location.pathname.match(/^\/r\/([A-Za-z0-9_-]+)/);
-if (m) loadShared(m[1]); else { heroAnimation(); loadLeaderboard(); }
+const vs = location.pathname.match(/^\/vs\/([A-Za-z0-9_-]+)/);
+if (m) loadShared(m[1]); else if (vs) loadBattle(vs[1]); else { heroAnimation(); loadLeaderboard(); }
