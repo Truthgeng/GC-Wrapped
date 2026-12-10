@@ -18,7 +18,7 @@ const COMMENTARY_TOOL = {
     properties: {
       title: { type: "string", description: "Fight poster title, max 60 chars" },
       intro: { type: "string", description: "One line setting up the fight, max 140 chars" },
-      roundLines: { type: "array", items: { type: "string" }, description: "One short line per round, in order, max 90 chars each" },
+      roundLines: { type: "array", items: { type: "string" }, description: "One short line per round, in order, max 100 characters each" },
       verdict: { type: "string", description: "Two sentences calling the result, max 240 chars" },
     },
     required: ["title", "intro", "roundLines", "verdict"],
@@ -41,7 +41,7 @@ Plain words, no em dashes, no hashtags. The winner is already decided: call it a
   if (!use) throw new Error("no commentary");
   const s = (v, n) => (typeof v === "string" ? v.replace(/\s*[—–]\s*/g, ", ").slice(0, n) : "");
   const i = use.input;
-  return { title: s(i.title, 70), intro: s(i.intro, 160), roundLines: (i.roundLines || []).slice(0, result.rounds.length).map(l => s(l, 110)), verdict: s(i.verdict, 260), model: MODEL };
+  return { title: s(i.title, 70), intro: s(i.intro, 160), roundLines: (i.roundLines || []).slice(0, result.rounds.length).map(l => s(l, 170)), verdict: s(i.verdict, 260), model: MODEL };
 }
 
 function fallbackCommentary(a, b, result) {
