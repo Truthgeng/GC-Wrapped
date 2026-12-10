@@ -39,7 +39,12 @@ Plain words, no em dashes, no hashtags. The winner is already decided: call it a
   });
   const use = msg.content.find(c => c.type === "tool_use");
   if (!use) throw new Error("no commentary");
-  const s = (v, n) => (typeof v === "string" ? v.replace(/\s*[—–]\s*/g, ", ").slice(0, n) : "");
+  // trim long lines at a word, never mid-word
+  const s = (v, n) => {
+    if (typeof v !== "string") return "";
+    const t = v.replace(/\s*[—–]\s*/g, ", ").trim();
+    return t.length <= n ? t : t.slice(0, t.lastIndexOf(" ", n)).replace(/[,;:]$/, "") + ".";
+  };
   const i = use.input;
   return { title: s(i.title, 70), intro: s(i.intro, 160), roundLines: (i.roundLines || []).slice(0, result.rounds.length).map(l => s(l, 170)), verdict: s(i.verdict, 260), model: MODEL };
 }
