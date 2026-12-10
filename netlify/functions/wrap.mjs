@@ -25,7 +25,7 @@ Return ONLY valid JSON, no markdown fences, with this exact shape:
  "insideJokes": ["3 recurring bits or phrases from the chat, max 80 chars each"],
  "prediction": "one cheeky prediction for next year, max 120 chars"
 }
-Give 4 chapters covering the year in order, and exactly 6 awards for 6 different people when possible.`;
+Give 4 chapters covering the year in order, and exactly 6 awards. Every award must go to a different person: never give one person two awards. Spread them across the top members and superlatives, not just the most active member.`;
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
 const newId = () => crypto.randomBytes(6).toString("base64url");
@@ -47,7 +47,7 @@ function clean(ai, stats) {
     personality: s(ai.personality, 320),
     busiestDayReason: s(ai.busiestDayReason, 180),
     chapters: (ai.chapters || []).slice(0, 4).map(c => ({ months: s(c.months, 24), title: s(c.title, 48), line: s(c.line, 140) })),
-    awards: (ai.awards || []).filter(a => names.has(a.winner)).slice(0, 6)
+    awards: (ai.awards || []).filter((a, i, all) => names.has(a.winner) && all.findIndex(b => b.winner === a.winner) === i).slice(0, 6)
       .map(a => ({ title: s(a.title, 48), winner: a.winner, reason: s(a.reason, 140) })),
     topQuestions: (ai.topQuestions || []).slice(0, 5).map(q => s(q, 90)),
     insideJokes: (ai.insideJokes || []).slice(0, 3).map(q => s(q, 100)),
