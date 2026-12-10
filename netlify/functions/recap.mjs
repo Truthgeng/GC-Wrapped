@@ -1,0 +1,27 @@
+import { getDatabase } from "@netlify/database";
+import { ranksFor } from "../lib/ranks.mjs";
+
+const parse = v => (typeof v === "string" ? JSON.parse(v) : v);
+
+export default async (req, context) => {
+  const db = getDatabase();
+  const id = context.params?.id;
+
+  // Public counter for the home page
+  if (!id || id === "count") {
+    const rows = await db.sql`SELECT COUNT(*)::int AS groups, COALESCE(SUM(messages), 0)::bigint AS messages FROM recaps WHERE NOT is_sample`;
+    return Response.json({ groups: rows[0].groups, messages: Number(rows[0].messages) }, { headers: { "cache-control": "public, max-age=60" } });
+  }
+
+  if (!/^[A-Za-z0-9_-]{4,20}$/.test(id)) return Response.json({ error: "Not found" }, { status: 404 });
+  const rows = await db.sql`UPDATE recaps SET views = views + 1 WHERE id = ${id}
+    RETURNING id, group_name, year, stats, ai, views, listed, created_at`;
+  if (!rows.length) return Response.json({ error: "This recap doesn't exist." }, { status: 404 });
+  const r = rows[0];
+  return Response.json({
+    id: r.id, stats: parse(r.stats), ai: parse(r.ai), views: r.views, createdAt: r.created_at,
+    listed: r.listed, ranks: r.listed ? await ranksFor(db, r.id) : null,
+  });
+};
+
+export const config = { path: ["/api/recap/:id", "/api/count"], method: "GET" };

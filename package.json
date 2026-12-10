@@ -1,0 +1,15 @@
+{
+  "name": "gc-wrapped",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Your Telegram group's year, wrapped. Built for Netlify Unwrapped.",
+  "scripts": {
+    "dev": "netlify dev",
+    "deploy": "netlify deploy --prod"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "@netlify/database": "^2.0.4"
+  }
+}
